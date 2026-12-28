@@ -1,95 +1,45 @@
 # Gorilla Mux Logic
 
-Simple primitive enabling logic like this:
+Combine Gorilla Mux matchers with `And` (all must match), `Or` (at least one must match), and `Not` (invert a match).
+
+## Usage
+
+Match a `/catalog` request when it has a `q` or `category` parameter, but not
+when it has a `preview` parameter:
 
 ```go
-package main
-
-import (
-	. "github.com/arran4/gorillamuxlogic"
-	"github.com/gorilla/mux"
-	"net/http"
-)
-
-// HeaderEquals is a request-dependent predicate that checks if a header matches a value.
-func HeaderEquals(name, value string) mux.MatcherFunc {
-	return func(r *http.Request, m *mux.RouteMatch) bool {
-		return r.Header.Get(name) == value
+hasParam := func(name string) mux.MatcherFunc {
+	return func(r *http.Request, _ *mux.RouteMatch) bool {
+		return r.URL.Query().Has(name)
 	}
 }
 
-func actionPage(w http.ResponseWriter, r *http.Request) {
-	w.WriteHeader(http.StatusOK)
-	w.Write([]byte("Action allowed"))
-}
-
-func main() {
-	r := mux.NewRouter()
-
-	// An example demonstrating `Or` and `And` combining conditions.
-	r.HandleFunc("/action", actionPage).
-		MatcherFunc(Or(
-			HeaderEquals("X-Role", "administrator"),
-			And(
-				HeaderEquals("X-Role", "user"),
-				func(r *http.Request, m *mux.RouteMatch) bool { return r.Method == "GET" },
-			),
-		))
-}
+// Match searches by text or category, except in preview mode.
+router := mux.NewRouter()
+router.HandleFunc("/catalog", func(w http.ResponseWriter, _ *http.Request) {
+	w.WriteHeader(http.StatusNoContent)
+}).MatcherFunc(gorillamuxlogic.And(
+	gorillamuxlogic.Or(hasParam("q"), hasParam("category")),
+	gorillamuxlogic.Not(hasParam("preview")),
+))
 ```
 
-Examples of runnable programs can be found under the `examples/` directory.
+For example, `/catalog?q=go` reaches the handler, but `/catalog?q=go&preview`
+does not. Run the [complete example](example_test.go) to try four requests
+in memory:
 
-You can observe the deterministic output by running them directly:
+```sh
+go test -run '^Example$' -v .
+```
 
-```bash
+For more examples, run the [basic](examples/basic/main.go) and
+[advanced](examples/advanced/main.go) programs to see matching and
+non-matching requests, or start the [local server](examples/main.go):
+
+```sh
 go run ./examples/basic
-# Outputs matched/unmatched requests showing Or() and And() combinations
-
 go run ./examples/advanced
-# Outputs matched/unmatched requests demonstrating nested And(), Or(), and Not()
-
 go run ./examples
-# Starts a long-running server demonstrating real HTTP requests
-# e.g., run: curl -H 'X-One: 1' -H 'X-Two: 2' http://localhost:8080/and
-```
-
-Provides functions:
-```go
-func And(matchers ...mux.MatcherFunc) mux.MatcherFunc
-
-func Or(matchers ...mux.MatcherFunc) mux.MatcherFunc
-
-func Not(matcher mux.MatcherFunc) mux.MatcherFunc
-
-```
-
-Nested logic example:
-
-```go
-// HasQueryParam checks for the presence of a query parameter.
-func HasQueryParam(param string) mux.MatcherFunc {
-	return func(r *http.Request, m *mux.RouteMatch) bool {
-		return r.URL.Query().Has(param)
-	}
-}
-
-// ... HeaderEquals from above ...
-
-mux.NewRouter().
-	HandleFunc("/report", reportPage).
-	MatcherFunc(
-		And(
-			func(r *http.Request, m *mux.RouteMatch) bool { return r.Method == "GET" },
-			Or(
-				HasQueryParam("admin"),
-				And(
-					HeaderEquals("X-Role", "manager"),
-					Not(HasQueryParam("draft")),
-				),
-			),
-		),
-	)
 ```
 
 ## License
