@@ -4,12 +4,29 @@ Combine Gorilla Mux matchers with `And` (all must match), `Or` (at least one mus
 
 ## Usage
 
-The [executable example](example_test.go) registers a `/catalog` route with
-`MatcherFunc`. It accepts a search by text (`q`) **or** category, **and**
-requires that `preview` is **not** present. The example sends requests through
-the router in memory and checks which ones reach the handler.
+Match a `/catalog` request when it has a `q` or `category` parameter, but not
+when it has a `preview` parameter:
 
-Run it with Go's example test runner:
+```go
+hasParam := func(name string) mux.MatcherFunc {
+	return func(r *http.Request, _ *mux.RouteMatch) bool {
+		return r.URL.Query().Has(name)
+	}
+}
+
+// Match searches by text or category, except in preview mode.
+router := mux.NewRouter()
+router.HandleFunc("/catalog", func(w http.ResponseWriter, _ *http.Request) {
+	w.WriteHeader(http.StatusNoContent)
+}).MatcherFunc(gorillamuxlogic.And(
+	gorillamuxlogic.Or(hasParam("q"), hasParam("category")),
+	gorillamuxlogic.Not(hasParam("preview")),
+))
+```
+
+For example, `/catalog?q=go` reaches the handler, but `/catalog?q=go&preview`
+does not. Run the [complete example](example_test.go) to try four requests
+in memory:
 
 ```sh
 go test -run '^Example$' -v .

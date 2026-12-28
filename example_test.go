@@ -4,6 +4,9 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"strings"
+	"testing"
 
 	"github.com/arran4/gorillamuxlogic"
 	"github.com/gorilla/mux"
@@ -40,4 +43,23 @@ func Example() {
 	// /catalog?category=books 204
 	// /catalog 404
 	// /catalog?q=go&preview 404
+}
+
+func TestReadmeExample(t *testing.T) {
+	read := func(path string) string {
+		t.Helper()
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return strings.ReplaceAll(string(data), "\r\n", "\n")
+	}
+
+	// The first Go block in the README is an excerpt of Example.
+	_, after, _ := strings.Cut(read("readme.md"), "```go\n")
+	snippet, _, ok := strings.Cut(after, "\n```")
+	source := strings.ReplaceAll(read("example_test.go"), "\n\t", "\n")
+	if !ok || snippet == "" || !strings.Contains(source, "\n"+snippet+"\n") {
+		t.Fatal("keep the README usage snippet in sync with Example in example_test.go")
+	}
 }
